@@ -54,7 +54,16 @@ final class IslandPanel: NSPanel {
     /// Sideways swipes are taken here, before the view under the pointer sees them, so they work
     /// anywhere on the island: over the tab bar's own scrolling, or the Terminal. Up and down
     /// go on to the view as usual.
+    /// A mouse wheel over the expanded island. True when it paged (or would
+    /// have, but too soon), so the view under the pointer doesn't scroll too.
+    var onWheel: (NSEvent) -> Bool = { _ in false }
+
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .scrollWheel,
+           WheelPager.isWheel(precise: event.hasPreciseScrollingDeltas, hasPhase: !event.phase.isEmpty || !event.momentumPhase.isEmpty),
+           onWheel(event) {
+            return
+        }
         if event.type == .scrollWheel {
             onScroll(SwipeRecognizer.Sample(event))
             if SwipeRecognizer.isSideways(deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY,

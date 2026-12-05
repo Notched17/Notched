@@ -32,6 +32,9 @@ final class IslandViewModel {
     @ObservationIgnored var onSurfaceTap: () -> Void = {}
     /// Called after the user changes the expanded island's tab (haptics).
     @ObservationIgnored var onTabChanged: () -> Void = {}
+    /// Where the bar of page dots and tabs is, in the panel's top-left
+    /// coordinates, so a mouse wheel over it can page (`WheelPager`).
+    @ObservationIgnored var bottomBarFrame: CGRect = .zero
     #if DEBUG
     /// Draws a 1 px outline around the island to check pixel alignment.
     var debugOutline = false
@@ -334,6 +337,14 @@ final class IslandViewModel {
         return true
     }
 
+    /// A click on a page dot.
+    func selectPage(at index: Int) {
+        let all = pages
+        guard all.indices.contains(index), currentTabID == ExpandedTabs.islandID, all[index] != currentPage else { return }
+        selectedPage = all[index]
+        onTabChanged()
+    }
+
     /// A two-finger swipe: through the cards, then on through the tabs, and back. False at either end.
     @discardableResult
     func swipe(by offset: Int) -> Bool {
@@ -381,7 +392,7 @@ final class IslandViewModel {
     /// A bubble's hot zone reaches up to the top edge, so throwing the pointer
     /// at the top of the screen above it counts.
     private func extendedToTopEdge(_ rect: CGRect) -> CGRect {
-        guard geometry.kind == .notch else { return rect }
+        guard geometry.hangsFromTop else { return rect }
         var extended = rect
         extended.size.height = geometry.screenFrame.maxY + IslandMetrics.topEdgeOverscan - rect.minY
         return extended
@@ -427,7 +438,7 @@ final class IslandViewModel {
     /// Tracking areas treat that row as outside, so a pointer that lands there
     /// directly is only seen by the top-edge watcher.
     func isOnNotchTopEdge(_ point: CGPoint) -> Bool {
-        guard geometry.kind == .notch else { return false }
+        guard geometry.hangsFromTop else { return false }
         return point.y >= geometry.screenFrame.maxY - 1 && containsPointer(point, for: .compact)
     }
 
@@ -438,11 +449,12 @@ final class IslandViewModel {
     var bubbleSensorFrames: [CGRect] { compactTargets.dropFirst().map(\.zone) }
 
     /// On a notch, reach a little past the top of the screen so the top pixel
-    /// row is strictly inside. A pill sits below the menu bar and needs nothing.
+    /// row is strictly inside; a pill in the menu bar reaches up the same way,
+    /// over the sliver of menu bar above it. A pill below the menu bar needs nothing.
     private func extendedPastTopEdge(_ rect: CGRect) -> CGRect {
-        guard geometry.kind == .notch else { return rect }
+        guard geometry.hangsFromTop else { return rect }
         var extended = rect
-        extended.size.height += IslandMetrics.topEdgeOverscan
+        extended.size.height = max(rect.height, geometry.screenFrame.maxY + IslandMetrics.topEdgeOverscan - rect.minY)
         return extended
     }
 

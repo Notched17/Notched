@@ -114,20 +114,38 @@ private struct ActivityRow: View {
     }
 }
 
-/// Subtle dots under the expanded island's content: one per page.
+/// Subtle dots under the expanded island's content: one per page. Each dot
+/// is a button with a target far bigger than the dot, so it is easy to hit.
 struct PageIndicator: View {
     let count: Int
     let current: Int
+    var onSelect: (Int) -> Void = { _ in }
+
+    @State private var hovered: Int?
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 0) {
             ForEach(0..<count, id: \.self) { index in
-                Circle()
-                    .fill(.white.opacity(index == current ? 0.85 : 0.28))
-                    .frame(width: 5, height: 5)
+                Button { onSelect(index) } label: {
+                    Circle()
+                        .fill(.white.opacity(index == current ? 0.85 : (hovered == index ? 0.5 : 0.28)))
+                        .frame(width: 5, height: 5)
+                        .frame(width: 12, height: 16)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .onHover { hovered = $0 ? index : (hovered == index ? nil : hovered) }
+                .help("Page \(index + 1)")
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Page \(current + 1) of \(count)")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: if current + 1 < count { onSelect(current + 1) }
+            case .decrement: if current > 0 { onSelect(current - 1) }
+            @unknown default: break
+            }
+        }
     }
 }

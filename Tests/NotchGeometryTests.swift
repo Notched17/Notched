@@ -191,4 +191,60 @@ struct NotchGeometryTests {
         #expect(panel.minY == island.minY - 20)
         #expect(panel.width == island.width + 40)
     }
+
+    // MARK: Pill in the menu bar (ADR-0034)
+
+    @Test("A pill in the menu bar fits inside the menu bar and hangs from the top")
+    func pillInMenuBar() {
+        let geometry = NotchGeometry.resolve(Self.external, pillPosition: .inMenuBar)
+        let island = geometry.compactRect(leadingWidth: 0, trailingWidth: 0)
+        let screenTop = Self.external.frame.maxY
+        #expect(geometry.kind == .pill)
+        #expect(geometry.hangsFromTop)
+        #expect(island.height == 21)   // a 25 pt menu bar, 2 pt above and below
+        #expect(island.maxY == screenTop - 2)
+        #expect(island.minY >= Self.external.visibleFrame.maxY)   // nothing below the menu bar
+    }
+
+    @Test("A pill in the menu bar never grows past the usual pill or shrinks below its minimum")
+    func pillInMenuBarHeightLimits() {
+        var tall = Self.external
+        tall.visibleFrame.size.height -= 40
+        #expect(NotchGeometry.resolve(tall, pillPosition: .inMenuBar).compactBaseSize.height == NotchGeometry.pillSize.height)
+        var short = Self.external
+        short.visibleFrame = short.frame   // auto-hidden menu bar: the fallback height
+        #expect(NotchGeometry.resolve(short, pillPosition: .inMenuBar).compactBaseSize.height == NotchGeometry.minimumMenuBarPillHeight)
+    }
+
+    @Test("A pill below the menu bar is unchanged, and a notch ignores the pill position")
+    func pillPositionDefaults() {
+        let below = NotchGeometry.resolve(Self.external)
+        #expect(!below.hangsFromTop)
+        #expect(below.compactBaseSize.height == NotchGeometry.pillSize.height)
+        let notch = NotchGeometry.resolve(Self.air15, pillPosition: .inMenuBar)
+        #expect(notch.kind == .notch)
+        #expect(notch.islandTop == Self.air15.frame.maxY)
+    }
+
+    @Test("The expanded island from a pill in the menu bar starts at the pill's top and its panel stops at the screen edge")
+    func pillInMenuBarExpanded() {
+        let geometry = NotchGeometry.resolve(Self.external, pillPosition: .inMenuBar)
+        let expanded = geometry.expandedRect(size: CGSize(width: 400, height: 160))
+        #expect(expanded.maxY == geometry.islandTop)
+        let panel = geometry.panelFrame(for: expanded, padding: 20)
+        #expect(panel.maxY == Self.external.frame.maxY)
+    }
+
+    @Test("A screen with no menu bar puts the pill near the top, not below a menu bar that isn't there")
+    func screenWithoutMenuBar() {
+        var bare = Self.external
+        bare.visibleFrame = bare.frame
+        bare.hasMenuBar = false
+        let below = NotchGeometry.resolve(bare)
+        #expect(below.menuBarHeight == 0)
+        #expect(below.islandTop == bare.frame.maxY - NotchGeometry.pillGap)
+        let inBar = NotchGeometry.resolve(bare, pillPosition: .inMenuBar)
+        #expect(inBar.compactBaseSize.height == NotchGeometry.minimumMenuBarPillHeight)
+        #expect(inBar.islandTop == bare.frame.maxY - 2)
+    }
 }

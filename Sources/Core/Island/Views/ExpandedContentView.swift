@@ -44,12 +44,14 @@ struct ExpandedContentView: View {
                     // Page dots only mean something on the Island tab.
                     HStack(spacing: Spacing.m) {
                         if pages.count > 1, model.selectedModuleTab == nil {
-                            PageIndicator(count: pages.count, current: pages.firstIndex(of: model.currentPage) ?? 0)
+                            pageIndicator
                         }
                         IslandTabBar(model: model, tabs: model.tabs, selected: model.currentTabID, onSelect: model.onTabChanged)
                     }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.bottomBarFrame = $0 }
                 } else if pages.count > 1, model.activities.alert == nil {
-                    PageIndicator(count: pages.count, current: pages.firstIndex(of: model.currentPage) ?? 0)
+                    pageIndicator
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.bottomBarFrame = $0 }
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -66,6 +68,16 @@ struct ExpandedContentView: View {
         .frame(width: rect.width, height: rect.height, alignment: .top)
         // Inner rounded shapes nest concentrically inside the island's bottom corners.
         .containerShape(.rect(cornerRadius: model.shapeMetrics.bottom, style: .continuous))
+    }
+
+    /// One dot per page; clicking a dot goes to its page.
+    private var pageIndicator: some View {
+        let pages = model.pages
+        return PageIndicator(count: pages.count, current: pages.firstIndex(of: model.currentPage) ?? 0) { index in
+            withAnimation(model.accessibility.reduceMotion ? Motion.reduced : Motion.content) {
+                model.selectPage(at: index)
+            }
+        }
     }
 }
 

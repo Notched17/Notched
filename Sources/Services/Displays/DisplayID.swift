@@ -38,7 +38,9 @@ extension NSScreen {
             safeAreaTop: safeAreaInsets.top,
             auxiliaryTopLeftWidth: auxiliaryTopLeftArea?.width,
             auxiliaryTopRightWidth: auxiliaryTopRightArea?.width,
-            backingScale: backingScaleFactor
+            backingScale: backingScaleFactor,
+            // Without separate Spaces the menu bar is only on the first screen.
+            hasMenuBar: NSScreen.screensHaveSeparateSpaces || self == NSScreen.screens.first
         )
     }
 

@@ -49,6 +49,7 @@ struct IslandPreview: View {
         .padding(.vertical, Spacing.xs)
         .onChange(of: settings.notchTheme) { refresh() }
         .onChange(of: settings.pillTheme) { refresh() }
+        .onChange(of: settings.pillPosition) { refresh() }
         .onChange(of: settings.widthOffset) { refresh() }
         .onChange(of: settings.expandedScale) { refresh() }
         .onChange(of: settings.animationStyle) { replay() }
@@ -115,6 +116,7 @@ struct IslandPreview: View {
                 safeAreaTop: 0, auxiliaryTopLeftWidth: nil, auxiliaryTopRightWidth: nil, backingScale: 2
             ))
         }
-        return NotchGeometry.resolve(screen.screenDescriptor, widthOffset: settings.widthOffset, forcePill: forcePill)
+        return NotchGeometry.resolve(screen.screenDescriptor, widthOffset: settings.widthOffset, forcePill: forcePill,
+                                     pillPosition: settings.pillPosition)
     }
 }

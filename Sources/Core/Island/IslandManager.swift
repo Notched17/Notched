@@ -8,6 +8,7 @@ struct IslandConfiguration: Equatable, Sendable {
     var widthOffset: CGFloat = 0
     /// Debug aid: show the pill even on a notched display.
     var forcePill = false
+    var pillPosition: PillPosition = .belowMenuBar
 }
 
 /// Keeps one `IslandController` per selected display, in sync with the
@@ -156,7 +157,8 @@ final class IslandManager {
             let geometry = NotchGeometry.resolve(
                 screen.screenDescriptor,
                 widthOffset: configuration.widthOffset,
-                forcePill: configuration.forcePill
+                forcePill: configuration.forcePill,
+                pillPosition: configuration.pillPosition
             )
             if let controller = controllers[id] {
                 controller.update(geometry: geometry, appearance: appearance)
@@ -168,6 +170,7 @@ final class IslandManager {
                 controller.update(geometry: geometry, appearance: appearance)
                 controller.setHiddenFromCapture(hideFromScreenCapture)
                 controller.onInteractionChange = { [weak self] in self?.updateInteraction() }
+                controller.onPresentationChange = { [weak self] in self?.updatePointerMonitors() }
                 controllers[id] = controller
             }
         }
@@ -181,8 +184,10 @@ final class IslandManager {
     /// of the screen, which is where a pointer thrown at the notch ends up. A
     /// mouse-moved monitor catches it. It only exists while a notched island
     /// does, needs no permission, and costs nothing while the pointer is still.
+    /// It also runs while any island is expanded, which only takes the mouse
+    /// while the pointer is on it.
     private func updatePointerMonitors() {
-        let needsWatcher = controllers.values.contains { $0.model.geometry.kind == .notch }
+        let needsWatcher = controllers.values.contains { $0.model.geometry.hangsFromTop || $0.isExpanded }
         if needsWatcher, pointerMonitors.isEmpty {
             let global = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
                 MainActor.assumeIsolated { self?.pointerMoved() }

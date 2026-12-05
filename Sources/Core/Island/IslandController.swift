@@ -21,6 +21,11 @@ final class IslandController {
     /// Told when the user starts or stops interacting with this island, so
     /// alerts and banners can wait (`ActivityCoordinator.isInteracting`).
     var onInteractionChange: () -> Void = {}
+    /// Told when the island expands or collapses, so the manager can watch the
+    /// pointer while it is expanded (see `pointerMoved(to:)`).
+    var onPresentationChange: () -> Void = {}
+
+    var isExpanded: Bool { model.presentation == .expanded }
 
     private let panel: IslandPanel
     private let hostingView: IslandHostingView
@@ -39,6 +44,7 @@ final class IslandController {
     private var target: IslandViewModel.IslandTarget = .island
     private var compactSwipe = SwipeRecognizer()
     private var expandedSwipe = SwipeRecognizer()
+    private var wheelPager = WheelPager()
     private var lastAlertSerial: Int?
 
     var isInteracting: Bool { hover.isInteracting }
@@ -70,6 +76,7 @@ final class IslandController {
         hostingView.onPointer = { [weak self] event in self?.islandPointer(event) }
         hostingView.onMouseDown = { [weak self] in self?.takeKeyFocus() }
         panel.onScroll = { [weak self] sample in self?.expandedScroll(sample) }
+        panel.onWheel = { [weak self] event in self?.wheelScroll(event) ?? false }
         panel.onCancel = { [weak self] in self?.send(.forceCollapse) }
         panel.onKeyCommand = { [weak self] command in
             guard let self else { return false }
@@ -208,7 +215,26 @@ final class IslandController {
             }
             compactPointerLeft(at: location)
         case .expanded, .pendingCollapse, .alerting:
-            return
+            updateExpandedClickThrough(at: location)
+        }
+    }
+
+    /// The panel is as big as the tallest expanded island, so while expanded it
+    /// only takes the mouse while the pointer is on the island itself: the empty
+    /// space around it, and the whole screen during an alert the user isn't
+    /// touching, stays clickable. A window that ignores the mouse gets no tracking
+    /// events, so arriving on the island is seen here, through the manager's
+    /// pointer watcher.
+    private func updateExpandedClickThrough(at location: CGPoint) {
+        guard model.presentation == .expanded else { return }
+        let inside = model.containsPointer(location, for: .expanded)
+        guard panel.ignoresMouseEvents == inside else { return }
+        panel.ignoresMouseEvents = !inside
+        if inside {
+            hostingView.resetTracking()
+            send(.pointerEntered)
+        } else {
+            pointerExited(at: location, from: .expanded)
         }
     }
 
@@ -229,7 +255,9 @@ final class IslandController {
         guard [.expanded, .pendingCollapse, .alerting].contains(hover.state) else { return }
         switch event {
         case .entered: send(.pointerEntered)
-        case .exited(let location): pointerExited(at: location, from: .expanded)
+        case .exited(let location):
+            if !model.containsPointer(location, for: .expanded) { panel.ignoresMouseEvents = true }
+            pointerExited(at: location, from: .expanded)
         }
     }
 
@@ -391,6 +419,25 @@ final class IslandController {
         if moved { feedback(.alignment) }
     }
 
+    /// A mouse wheel pages like a swipe: sideways anywhere on the island, up
+    /// and down over the bar of dots and tabs (`WheelPager`).
+    private func wheelScroll(_ event: NSEvent) -> Bool {
+        guard hover.state == .expanded || hover.state == .pendingCollapse else { return false }
+        // The bar's frame is in SwiftUI's top-left coordinates over the whole panel.
+        let location = event.locationInWindow
+        let point = CGPoint(x: location.x, y: panel.frame.height - location.y)
+        let overBar = model.bottomBarFrame.insetBy(dx: -Spacing.s, dy: -Spacing.s).contains(point)
+        guard WheelPager.pages(deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY, overBar: overBar) else { return false }
+        guard let offset = wheelPager.handle(deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY,
+                                             isDirectionInverted: event.isDirectionInvertedFromDevice, now: .now) else { return true }
+        var moved = false
+        withAnimation(model.accessibility.reduceMotion ? Motion.reduced : Motion.content) {
+            moved = model.swipe(by: offset)
+        }
+        if moved { feedback(.alignment) }
+        return true
+    }
+
     private func showContextMenu(for target: IslandViewModel.IslandTarget) {
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -486,6 +533,7 @@ final class IslandController {
             // Fully collapsed: let clicks through again and hand hover back to the sensors.
             self.updateMouseHandling(expanded: false)
         }
+        onPresentationChange()
     }
 
     private func animation(for target: IslandPresentation) -> Animation {
@@ -494,12 +542,15 @@ final class IslandController {
     }
 
     private func updateMouseHandling(expanded: Bool) {
-        panel.ignoresMouseEvents = !expanded
         if expanded {
+            // Only over the island itself; an alert that opens away from the
+            // pointer lets every click through (`updateExpandedClickThrough`).
+            panel.ignoresMouseEvents = !model.containsPointer(NSEvent.mouseLocation, for: .expanded)
             let zone = model.hotZone(for: .expanded)
             hostingView.trackingRectInWindow = zone.offsetBy(dx: -panel.frame.minX, dy: -panel.frame.minY)
             hostingView.resetTracking()
         } else {
+            panel.ignoresMouseEvents = true
             for sensor in sensors { sensor.resetTracking() }
         }
     }

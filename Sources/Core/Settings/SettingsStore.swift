@@ -21,6 +21,7 @@ final class SettingsStore {
         static let hoverDelay = "island.hoverDelay"
         static let notchTheme = "appearance.notchTheme"
         static let pillTheme = "appearance.pillTheme"
+        static let pillPosition = "appearance.pillPosition"
         static let animationStyle = "appearance.animationStyle"
         static let widthOffset = "appearance.widthOffset"
         static let expandedScale = "appearance.expandedScale"
@@ -66,6 +67,7 @@ final class SettingsStore {
 
     var notchTheme: IslandTheme { didSet { defaults.set(notchTheme.rawValue, forKey: Key.notchTheme) } }
     var pillTheme: IslandTheme { didSet { defaults.set(pillTheme.rawValue, forKey: Key.pillTheme) } }
+    var pillPosition: PillPosition { didSet { defaults.set(pillPosition.rawValue, forKey: Key.pillPosition) } }
     var animationStyle: AnimationStyle { didSet { defaults.set(animationStyle.rawValue, forKey: Key.animationStyle) } }
 
     /// Seconds before hovering expands the island.
@@ -216,6 +218,7 @@ final class SettingsStore {
         hapticsEnabled = defaults.object(forKey: Key.hapticsEnabled) as? Bool ?? true
         notchTheme = defaults.string(forKey: Key.notchTheme).flatMap(IslandTheme.init(rawValue:)) ?? .notchBlack
         pillTheme = defaults.string(forKey: Key.pillTheme).flatMap(IslandTheme.init(rawValue:)) ?? .liquidGlass
+        pillPosition = defaults.string(forKey: Key.pillPosition).flatMap(PillPosition.init(rawValue:)) ?? .belowMenuBar
         animationStyle = defaults.string(forKey: Key.animationStyle).flatMap(AnimationStyle.init(rawValue:)) ?? .smooth
         hoverDelay = (defaults.object(forKey: Key.hoverDelay) as? Double ?? 0.15).clamped(to: Self.hoverDelayRange)
         widthOffset = (defaults.object(forKey: Key.widthOffset) as? Double ?? 0).clamped(to: Self.widthOffsetRange)
@@ -273,7 +276,7 @@ final class SettingsStore {
     }
 
     var islandConfiguration: IslandConfiguration {
-        var configuration = IslandConfiguration(displaySelection: displaySelection, widthOffset: widthOffset)
+        var configuration = IslandConfiguration(displaySelection: displaySelection, widthOffset: widthOffset, pillPosition: pillPosition)
         #if DEBUG
         configuration.forcePill = debugForcePill
         #endif

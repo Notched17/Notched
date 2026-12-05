@@ -28,6 +28,16 @@ struct AppearancePane: View {
                 Text("On a notched display the compact island always stays black, so it blends into the notch. The keyline is a subtle border that keeps bubbles and the open island distinct in Dark Mode. With Reduce Transparency, glass themes use a solid colour.")
             }
 
+            Section {
+                Picker("Position", selection: $settings.pillPosition) {
+                    ForEach(PillPosition.allCases) { Text($0.title).tag($0) }
+                }
+            } header: {
+                Text("Displays without a notch")
+            } footer: {
+                Text("In the menu bar, the island sits where a notch would be, so whatever is just below the menu bar stays clickable. It covers the middle of the menu bar, which is usually empty.")
+            }
+
             Section("Motion") {
                 Picker("Animation", selection: $settings.animationStyle) {
                     ForEach(AnimationStyle.allCases) { Text($0.title).tag($0) }

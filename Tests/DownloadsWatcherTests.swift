@@ -118,6 +118,26 @@ struct DownloadsWatcherTests {
         return condition()
     }
 
+    /// Waits until no scan has arrived for `quiet`, so every event the watcher
+    /// was going to act on has been acted on. A fixed sleep isn't enough when
+    /// the whole suite is running and FSEvents delivers late. False after 15 s.
+    private func waitUntilQuiet(scans: Scans, quiet: Duration = .seconds(1)) async -> Bool {
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(15)
+        var count = scans.all.count
+        var lastChange = clock.now
+        while clock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+            if scans.all.count != count {
+                count = scans.all.count
+                lastChange = clock.now
+            } else if clock.now - lastChange >= quiet {
+                return true
+            }
+        }
+        return false
+    }
+
     private func makeWatcher(_ dir: URL, scans: Scans) -> DownloadsWatcher {
         DownloadsWatcher(directory: dir.path) { scan in
             MainActor.assumeIsolated { scans.all.append(scan) }
@@ -177,10 +197,13 @@ struct DownloadsWatcherTests {
         #expect(await waitUntil { !scans.all.isEmpty })
         let sub = dir.appendingPathComponent("unzipped")
         try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
-        try await Task.sleep(for: .seconds(1))
+        // Creating the subfolder is a real top-level change with a scan of its
+        // own; let it land before counting, however late FSEvents delivers it.
+        #expect(await waitUntilQuiet(scans: scans))
         let before = scans.all.count
         for index in 0..<2_000 { try write(1, to: sub.appendingPathComponent("file\(index).txt")) }
-        try await Task.sleep(for: .seconds(2))
+        // Count every scan the deep files cause, including late ones.
+        #expect(await waitUntilQuiet(scans: scans, quiet: .seconds(2)))
         #expect(scans.all.count - before <= 1, "\(scans.all.count - before) scans for 2000 deep files")
         watcher.stop()
         watcher.flush()

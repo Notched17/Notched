@@ -10,14 +10,24 @@ struct LyricsPanelTests {
 
     @Test("On a notched display the card starts a gap below the notch")
     func belowNotch() {
-        let inset = LyricsPanelController.topInset(safeAreaTop: 37.5, menuBarHeight: 37.5)
-        #expect(inset == 37.5 + LyricsPanelController.gap)
+        let geometry = NotchGeometry.resolve(NotchGeometryTests.air15)
+        let inset = LyricsPanelController.topInset(for: geometry)
+        #expect(inset == geometry.compactBaseSize.height + LyricsPanelController.gap)
     }
 
     @Test("Without a notch it starts under the floating pill, which sits under the menu bar")
     func belowPill() {
-        let inset = LyricsPanelController.topInset(safeAreaTop: 0, menuBarHeight: 24)
-        #expect(inset == 24 + LyricsPanelController.pillGap + LyricsPanelController.pillHeight + LyricsPanelController.gap)
+        let geometry = NotchGeometry.resolve(NotchGeometryTests.external)
+        let inset = LyricsPanelController.topInset(for: geometry)
+        #expect(inset == geometry.menuBarHeight + NotchGeometry.pillGap + NotchGeometry.pillSize.height + LyricsPanelController.gap)
+    }
+
+    @Test("With the pill in the menu bar it starts just under the menu bar, not where the floating pill would be")
+    func belowPillInMenuBar() {
+        let geometry = NotchGeometry.resolve(NotchGeometryTests.external, pillPosition: .inMenuBar)
+        let inset = LyricsPanelController.topInset(for: geometry)
+        #expect(inset == 2 + geometry.compactBaseSize.height + LyricsPanelController.gap)
+        #expect(inset < geometry.menuBarHeight + LyricsPanelController.gap + 1)
     }
 
     @Test("It is centred on the screen, with its top at the inset")

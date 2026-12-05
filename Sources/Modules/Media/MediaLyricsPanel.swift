@@ -16,9 +16,6 @@ final class LyricsPanelController {
     nonisolated static let size = CGSize(width: 400, height: 220)
     /// Between the island's bottom edge and the card.
     nonisolated static let gap: CGFloat = 8
-    /// The notchless pill's height and its distance below the menu bar (`NotchGeometry`'s defaults).
-    nonisolated static let pillHeight: CGFloat = 32
-    nonisolated static let pillGap: CGFloat = 4
 
     private let model: MediaModel
     private var panel: LyricsPanel?
@@ -106,14 +103,16 @@ final class LyricsPanelController {
     }
 
     private static func frame(on screen: NSScreen) -> CGRect {
-        let menuBar = screen.frame.maxY - screen.visibleFrame.maxY
-        return frame(screenFrame: screen.frame, topInset: topInset(safeAreaTop: screen.safeAreaInsets.top, menuBarHeight: menuBar), size: size)
+        // The lyrics controller has no settings store of its own; the position is one plain value.
+        let position = UserDefaults.standard.string(forKey: SettingsStore.Key.pillPosition).flatMap(PillPosition.init(rawValue:)) ?? .belowMenuBar
+        let geometry = NotchGeometry.resolve(screen.screenDescriptor, pillPosition: position)
+        return frame(screenFrame: screen.frame, topInset: topInset(for: geometry), size: size)
     }
 
-    /// How far below the screen's top edge the card starts: under the notch on a notched display,
-    /// under the floating pill on one without.
-    nonisolated static func topInset(safeAreaTop: CGFloat, menuBarHeight: CGFloat) -> CGFloat {
-        (safeAreaTop > 0 ? safeAreaTop : menuBarHeight + pillGap + pillHeight) + gap
+    /// How far below the screen's top edge the card starts: a gap under the idle island, whether
+    /// that is the notch, the pill below the menu bar, or the pill in the menu bar.
+    nonisolated static func topInset(for geometry: NotchGeometry) -> CGFloat {
+        geometry.screenFrame.maxY - geometry.compactRect(leadingWidth: 0, trailingWidth: 0).minY + gap
     }
 
     /// Centred on the screen (a notch is centred), kept inside it.

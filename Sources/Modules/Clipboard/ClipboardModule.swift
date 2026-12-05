@@ -65,7 +65,8 @@ final class ClipboardModule: IslandModule {
         model.actions = ClipboardActions(
             copy: { [weak self] id in self?.copyBack(id) },
             togglePin: { [weak self] id in self?.send(.togglePin(id)) },
-            delete: { [weak self] id in self?.send(.delete(id)) }
+            delete: { [weak self] id in self?.send(.delete(id)) },
+            clearUnpinned: { [weak self] in self?.clearHistory() }
         )
         let saved = store.load()
         send(.configure(settings.reducerConfig))
@@ -252,6 +253,8 @@ struct ClipboardActions {
     var copy: (UUID) -> Void = { _ in }
     var togglePin: (UUID) -> Void = { _ in }
     var delete: (UUID) -> Void = { _ in }
+    /// Clears the history; pinned items stay.
+    var clearUnpinned: () -> Void = {}
 }
 
 @MainActor

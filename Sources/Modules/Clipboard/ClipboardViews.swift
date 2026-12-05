@@ -4,14 +4,18 @@ import AppKit
 import KeyboardShortcuts
 import SwiftUI
 
-/// The Clipboard tab (#45): a search field over the list. Click a row to copy
-/// it back; right-click for Pin and Delete.
+/// The Clipboard tab (#45): a search field and Clear button over the list,
+/// with pinned items in their own section on top. Click a row to copy it
+/// back; hover for its pin, right-click for Pin and Delete.
 struct ClipboardTabView: View {
     @Bindable var model: ClipboardModel
 
     var body: some View {
         VStack(spacing: Spacing.s) {
-            SearchField(text: $model.query)
+            HStack(spacing: Spacing.s) {
+                SearchField(text: $model.query)
+                ClearHistoryButton(count: model.entries.filter { !$0.isPinned }.count, clear: model.actions.clearUnpinned)
+            }
             let rows = model.visible
             if rows.isEmpty {
                 Text(model.entries.isEmpty ? "Nothing copied yet. Copy something and it will show up here." : "No matches.")
@@ -19,16 +23,83 @@ struct ClipboardTabView: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 72)
             } else {
+                let pinned = rows.filter(\.isPinned)
+                let recent = rows.filter { !$0.isPinned }
                 ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(rows) { entry in
-                            ClipboardRow(entry: entry, model: model)
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if !pinned.isEmpty {
+                            SectionLabel(title: "Pinned", symbol: "pin.fill")
+                            ForEach(pinned) { ClipboardRow(entry: $0, model: model) }
+                            if !recent.isEmpty { SectionLabel(title: "Recent", symbol: "clock") }
                         }
+                        ForEach(recent) { ClipboardRow(entry: $0, model: model) }
                     }
                 }
                 .scrollIndicators(.hidden)
                 .frame(height: 96)
             }
+        }
+    }
+}
+
+/// A quiet heading over the pinned and recent items.
+private struct SectionLabel: View {
+    let title: String
+    let symbol: String
+
+    var body: some View {
+        Label(title, systemImage: symbol)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .labelStyle(.titleAndIcon)
+            .padding(.horizontal, Spacing.xs)
+            .padding(.top, Spacing.xs)
+            .padding(.bottom, 2)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Clears everything that isn't pinned. The first click asks ("Clear 12?"),
+/// the second clears; it forgets the question after a few seconds.
+private struct ClearHistoryButton: View {
+    let count: Int
+    let clear: () -> Void
+
+    @State private var confirming = false
+    @State private var resetTask: Task<Void, Never>?
+
+    var body: some View {
+        Button {
+            if confirming {
+                resetTask?.cancel()
+                confirming = false
+                clear()
+            } else {
+                confirming = true
+                resetTask?.cancel()
+                resetTask = Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(3))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.snappy) { confirming = false }
+                }
+            }
+        } label: {
+            Label(confirming ? "Clear \(count)?" : "Clear", systemImage: "trash")
+                .font(.system(size: 11, weight: .medium))
+                .labelStyle(.titleAndIcon)
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(.glass)
+        .tint(confirming ? .red : nil)
+        .controlSize(.small)
+        .disabled(count == 0)
+        .animation(.snappy, value: confirming)
+        .help("Clear the history. Pinned items stay.")
+        .accessibilityLabel(confirming ? "Confirm clearing \(count) items" : "Clear history")
+        .accessibilityHint("Pinned items stay")
+        .onDisappear {
+            resetTask?.cancel()
+            confirming = false
         }
     }
 }
@@ -62,7 +133,38 @@ private struct ClipboardRow: View {
     let entry: ClipboardEntry
     let model: ClipboardModel
 
+    @State private var hovering = false
+
     var body: some View {
+        // The pin sits beside the row's button, not inside it, so it gets its own clicks.
+        HStack(spacing: 0) {
+            copyButton
+            pinButton
+        }
+        .padding(.trailing, Spacing.xs)
+        .onHover { hovering = $0 }
+    }
+
+    /// Always takes its room, so rows don't shift when it appears on hover.
+    private var pinButton: some View {
+        let shown = hovering || entry.isPinned
+        return Button(entry.isPinned ? "Unpin" : "Pin", systemImage: entry.isPinned ? "pin.fill" : "pin") {
+                model.actions.togglePin(entry.id)
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.plain)
+            .font(.system(size: 10))
+            .foregroundStyle(entry.isPinned ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+            .frame(width: 20, height: 20)
+            .contentShape(.rect)
+            .contentTransition(.symbolEffect(.replace))
+            .help(entry.isPinned ? "Unpin" : "Pin")
+            .accessibilityHidden(true)
+            .opacity(shown ? 1 : 0)
+            .allowsHitTesting(shown)
+    }
+
+    private var copyButton: some View {
         Button { model.actions.copy(entry.id) } label: {
             HStack(spacing: Spacing.s) {
                 leading
@@ -71,12 +173,6 @@ private struct ClipboardRow: View {
                     .font(.system(size: 12, weight: .medium))
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if entry.isPinned {
-                    Image(systemName: "pin.fill")
-                        .font(.system(size: 9))
-                        .foregroundStyle(.orange)
-                        .accessibilityHidden(true)
-                }
                 if let icon = model.icon(for: entry.sourceBundleID) {
                     Image(nsImage: icon)
                         .resizable()
@@ -89,6 +185,7 @@ private struct ClipboardRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAction(named: entry.isPinned ? "Unpin" : "Pin") { model.actions.togglePin(entry.id) }
         .contextMenu {
             Button(entry.isPinned ? "Unpin" : "Pin", systemImage: entry.isPinned ? "pin.slash" : "pin") { model.actions.togglePin(entry.id) }
             Button("Delete", systemImage: "trash", role: .destructive) { model.actions.delete(entry.id) }

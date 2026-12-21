@@ -35,8 +35,8 @@ macOS only blocks apps that carry the *quarantine* flag, and files saved by a br
 **Each time you want to publish a build**
 
 1. Make sure `main` is committed and the tests pass: `scripts/go.sh --no-install`.
-2. Set the version in `project.yml` (`MARKETING_VERSION`, top of the file) if it changed, then commit it.
-3. Pack it: `scripts/package-release.sh`. It builds Release, checks the signature and that the app holds nothing but the app, then writes `build/release/Notched.zip` and `build/release/Notched.zip.sha256`.
+2. Raise the version in `project.yml` (`MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, top of the file) for every release, then commit it. About shows this number, so a release that skips it looks like the old version.
+3. Pack it: `scripts/package-release.sh 0.1.2` (the version you are releasing). It stops if the app's version doesn't match, or if that version was already tagged on another commit. It builds Release, checks the signature and that the app holds nothing but the app, then writes `build/release/Notched.zip` and `build/release/Notched.zip.sha256`.
 4. Tag the commit and push the tag (ask yourself first: pushing is public):
    ```
    git tag v0.1.0
